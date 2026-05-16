@@ -4,6 +4,19 @@ set -euo pipefail
 rm -rf build/
 mkdir -p build
 
+# Optionally download bootstraps if they don't exist (for offline builds, GitHub Actions can cache these)
+DOP_RES_DIR="$PWD/Dopamine/Application/Dopamine/Resources"
+if [ -d "$DOP_RES_DIR" ]; then
+  if [ ! -f "$DOP_RES_DIR/bootstrap_1800.tar.zst" ] || [ ! -f "$DOP_RES_DIR/bootstrap_1900.tar.zst" ]; then
+    echo "Bootstraps not found. Attempting to download..."
+    if [ -f "$DOP_RES_DIR/download_bootstraps.sh" ]; then
+      (cd "$DOP_RES_DIR" && bash download_bootstraps.sh) || echo "Warning: Bootstrap download failed (offline or network issue). Continuing without bootstraps."
+    fi
+  else
+    echo "Bootstraps already present."
+  fi
+fi
+
 echo "Build Started!"
 echo
 

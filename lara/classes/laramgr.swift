@@ -586,9 +586,12 @@ final class laramgr: ObservableObject {
     @Published var sshProcessID: pid_t = 0
     @Published var sshRunning: Bool = false
     @Published var networkAddress: String = "Unknown"
+    @Published var bootstrap1800Ready: Bool = false
+    @Published var bootstrap1900Ready: Bool = false
 
     private let fridaHelperNames = ["frida-server"]
     private let sshHelperNames = ["sshd", "dropbear"]
+    private let bootstrapNames = ["bootstrap_1800.tar.zst", "bootstrap_1900.tar.zst"]
     private let helperSearchFolders = [
         "/var/mobile/Media/lara_tools",
         "/var/mobile/Media/lara_tools/bin",
@@ -775,6 +778,17 @@ final class laramgr: ObservableObject {
     /// - Dopamine.tipa
     /// - basebin.tar
     /// - sileo.deb
+    func refreshBootstrapDetection() {
+        guard let root = bundleResourcesURL else {
+            bootstrap1800Ready = false
+            bootstrap1900Ready = false
+            return
+        }
+        let basePath = root.appendingPathComponent("Dopamine/Application/Dopamine/Resources/").path
+        bootstrap1800Ready = FileManager.default.fileExists(atPath: basePath + "bootstrap_1800.tar.zst")
+        bootstrap1900Ready = FileManager.default.fileExists(atPath: basePath + "bootstrap_1900.tar.zst")
+    }
+
     func installBootstrapFromDopamine(resourceName: String, completion: ((Bool, String) -> Void)? = nil) {
         guard dsready else {
             let msg = "Install failed: exploit not ready. Run exploit first."

@@ -208,6 +208,34 @@ struct ToolsView: View {
                     }
                 }
                 .disabled(!mgr.dsready)
+
+                Divider()
+
+                if mgr.bootstrap1800Ready {
+                    Button("Install Procursus Bootstrap 1800") {
+                        status = "Starting bootstrap 1800 install..."
+                        mgr.installBootstrapFromDopamine(resourceName: "bootstrap_1800.tar.zst") { ok, message in
+                            status = message
+                        }
+                    }
+                    .disabled(!mgr.dsready)
+                } else {
+                    Text("Bootstrap 1800 not available in bundle")
+                        .foregroundColor(.secondary)
+                }
+
+                if mgr.bootstrap1900Ready {
+                    Button("Install Procursus Bootstrap 1900") {
+                        status = "Starting bootstrap 1900 install..."
+                        mgr.installBootstrapFromDopamine(resourceName: "bootstrap_1900.tar.zst") { ok, message in
+                            status = message
+                        }
+                    }
+                    .disabled(!mgr.dsready)
+                } else {
+                    Text("Bootstrap 1900 not available in bundle")
+                        .foregroundColor(.secondary)
+                }
             }
             
             Section {
@@ -420,6 +448,7 @@ struct ToolsView: View {
             mgr.refreshFridaSupport()
             mgr.refreshSSHSupport()
             mgr.refreshNetworkAddress()
+            mgr.refreshBootstrapDetection()
             if mgr.dsready {
                 getaslrstate()
                 isaslr = aslrstate
