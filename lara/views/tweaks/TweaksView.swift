@@ -18,7 +18,7 @@ struct TweaksView: View {
                     NavigationLink("RemoteCall Customizer", destination: RemoteView(mgr: mgr))
                         .disabled(!mgr.rcready)
                     NavigationLink("DarkBoard", destination: DarkBoardView())
-                        .disabled(true)
+                        .disabled(!mgr.sbxready)
                     NavigationLink("Liquid Glass", destination: LiquidGlassView())
                         .disabled(!mgr.vfsready)
                 }

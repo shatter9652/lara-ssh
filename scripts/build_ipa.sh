@@ -31,6 +31,35 @@ cp -R "$APP_PATH" "$PWD/build/Payload/"
 
 plutil -replace UIFileSharingEnabled -bool YES "$PWD/build/Payload/lara.app/Info.plist"
 
+# Verify that bundled helpers from repo `var/jb` were copied into the app bundle.
+echo "Checking for bundled helpers in app bundle..."
+BUNDLED_JB="$PWD/build/Payload/lara.app/var/jb"
+if [ -d "$BUNDLED_JB" ]; then
+  echo "Found bundled var/jb in app bundle:" 
+  if [ -d "$BUNDLED_JB/usr/sbin" ]; then
+    echo "Contents of var/jb/usr/sbin:"
+    find "$BUNDLED_JB/usr/sbin" -maxdepth 1 -type f -print || true
+  else
+    echo "Note: var/jb exists but usr/sbin/ is missing"
+  fi
+  # Ensure common helpers are executable inside the bundle
+  chmod +x "$BUNDLED_JB/usr/sbin/frida-server" "$BUNDLED_JB/usr/sbin/sshd" "$BUNDLED_JB/usr/sbin/dropbear" 2>/dev/null || true
+  # Try to sign bundled helpers so they can be executed on-device.
+  if command -v ldid >/dev/null 2>&1; then
+    echo "Signing bundled helper binaries with ldid..."
+    for hf in "$BUNDLED_JB/usr/sbin/frida-server" "$BUNDLED_JB/usr/sbin/sshd" "$BUNDLED_JB/usr/sbin/dropbear"; do
+      if [ -f "$hf" ]; then
+        echo "Signing $hf"
+        ldid -SConfig/lara.entitlements "$hf" || true
+      fi
+    done
+  else
+    echo "Warning: ldid not found; helper binaries will not be signed. Install ldid and rerun build to sign them."
+  fi
+else
+  echo "Warning: var/jb not found in app bundle. Helpers will not be detected at runtime."
+fi
+
 if ! command -v ldid >/dev/null 2>&1; then
   echo "ERROR: ldid not installed. Install with: brew install ldid" >&2
   exit 1

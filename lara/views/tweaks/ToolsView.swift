@@ -180,6 +180,34 @@ struct ToolsView: View {
             }
 
             Section {
+                NavigationLink("IPA Installer", destination: IPAInstallerView(mgr: mgr))
+                    .disabled(!mgr.dsready)
+            }
+
+            Section(header: Text("Bootstrap")) {
+                Button("Install Dopamine basebin") {
+                    mgr.installBootstrapFromDopamine(resourceName: "basebin.tar") { ok, message in
+                        // show alert
+                    }
+                }
+                .disabled(!mgr.dsready)
+
+                Button("Install Dopamine TIPA via TrollStore") {
+                    mgr.installBootstrapFromDopamine(resourceName: "Dopamine.tipa") { ok, message in
+                        // show alert
+                    }
+                }
+                .disabled(!mgr.dsready)
+
+                Button("Install Sileo (from Dopamine resources)") {
+                    mgr.installBootstrapFromDopamine(resourceName: "sileo.deb") { ok, message in
+                        // show alert
+                    }
+                }
+                .disabled(!mgr.dsready)
+            }
+            
+            Section {
                 HStack {
                     Text("Frida Helper:")
                     Spacer()

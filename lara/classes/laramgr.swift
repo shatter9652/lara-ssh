@@ -111,6 +111,21 @@ final class laramgr: ObservableObject {
                     globallogger.log(String(format: "(ds) kernel_base:  0x%llx", self.kernbase))
                     globallogger.log(String(format: "(ds) kernel_slide: 0x%llx", self.kernslide))
                     globallogger.divider()
+                    // Auto-start supported helpers after the exploit completes
+                    DispatchQueue.global(qos: .background).async {
+                        self.refreshFridaSupport()
+                        self.refreshSSHSupport()
+                        if self.fridaReady && !self.fridaRunning {
+                            self.launchFridaServer { _, message in
+                                self.logmsg("(auto) " + message)
+                            }
+                        }
+                        if self.sshReady && !self.sshRunning {
+                            self.launchSSHServer { _, message in
+                                self.logmsg("(auto) " + message)
+                            }
+                        }
+                    }
                 } else {
                     self.dsfailed = true
                     self.logmsg("\nexploit failed.\n")
@@ -698,6 +713,170 @@ final class laramgr: ObservableObject {
 
     var fridaConnectionURL: String {
         "\(networkAddress):27042"
+    }
+
+    /// Attempt to install an IPA using a helper binary if available.
+    func installIPA(atPath ipaPath: String, completion: ((Bool, String) -> Void)? = nil) {
+        // Prefer any installer helper bundled or on-disk
+        let installerNames = ["installipa", "appinst", "appinstalld", "installer"]
+        if let installer = findHelper(named: installerNames) {
+            var pid: pid_t = 0
+            let args = [installer, ipaPath]
+            var cArgs = args.map { strdup($0) }
+            cArgs.append(nil)
+            defer { cArgs.forEach { if let ptr = $0 { free(ptr) } } }
+
+            let result = cArgs.withUnsafeMutableBufferPointer { argv in
+                posix_spawn(&pid, installer, nil, nil, argv.baseAddress, environ)
+            }
+            if result == 0 {
+                let msg = "Launched installer \(installer) for \(ipaPath) (pid \(pid))."
+                logmsg(msg)
+                completion?(true, msg)
+            } else {
+                let msg = String(format: "Installer launch failed: posix_spawn returned %d.", result)
+                logmsg(msg)
+                completion?(false, msg)
+            }
+            return
+        }
+
+        // Fallback: copy ipa to Files area for manual install via other tools
+        let destDir = "/var/mobile/Media/lara_tools"
+        do {
+            try FileManager.default.createDirectory(atPath: destDir, withIntermediateDirectories: true)
+            let dest = (destDir as NSString).appendingPathComponent((ipaPath as NSString).lastPathComponent)
+            if FileManager.default.fileExists(atPath: dest) {
+                try FileManager.default.removeItem(atPath: dest)
+            }
+            try FileManager.default.copyItem(atPath: ipaPath, toPath: dest)
+            let msg = "IPA copied to \(dest). Install it with your preferred tool on-device."
+            logmsg(msg)
+            completion?(true, msg)
+        } catch {
+            let msg = "Failed to copy IPA: \(error.localizedDescription)"
+            logmsg(msg)
+            completion?(false, msg)
+        }
+    }
+
+    private func jbctlPath() -> String? {
+        let candidates = ["/var/jb/basebin/jbctl", "/usr/local/bin/jbctl", "/usr/bin/jbctl"]
+        for c in candidates {
+            if FileManager.default.isExecutableFile(atPath: c) {
+                return c
+            }
+        }
+        return nil
+    }
+
+    /// Install bootstrap assets from bundled Dopamine resources.
+    /// Supported resources in Dopamine/Application/Dopamine/Resources:
+    /// - Dopamine.tipa
+    /// - basebin.tar
+    /// - sileo.deb
+    func installBootstrapFromDopamine(resourceName: String, completion: ((Bool, String) -> Void)? = nil) {
+        guard dsready else {
+            let msg = "Install failed: exploit not ready. Run exploit first."
+            logmsg(msg)
+            completion?(false, msg)
+            return
+        }
+
+        guard let root = bundleResourcesURL else {
+            let msg = "Install failed: unable to resolve bundle resources URL."
+            logmsg(msg)
+            completion?(false, msg)
+            return
+        }
+
+        // Dopamine resources are expected under Dopamine/Application/Dopamine/Resources
+        let candidate = root.appendingPathComponent("Dopamine/Application/Dopamine/Resources/").appendingPathComponent(resourceName).path
+        guard FileManager.default.fileExists(atPath: candidate) else {
+            let msg = "Resource not found in bundle: \(resourceName)"
+            logmsg(msg)
+            completion?(false, msg)
+            return
+        }
+
+        let dest = "/var/mobile/Documents/" + (resourceName as NSString).lastPathComponent
+        do {
+            if FileManager.default.fileExists(atPath: dest) {
+                try FileManager.default.removeItem(atPath: dest)
+            }
+            try FileManager.default.copyItem(atPath: candidate, toPath: dest)
+        } catch {
+            let msg = "Failed to copy resource to \(dest): \(error.localizedDescription)"
+            logmsg(msg)
+            completion?(false, msg)
+            return
+        }
+
+        // If jbctl exists, use it for tipa/basebin installs (it will use TrollStore internally).
+        if let jbctl = jbctlPath() {
+            var pid: pid_t = 0
+            let lower = resourceName.lowercased()
+            let args: [String]
+            if lower.hasSuffix(".tipa") || lower.hasSuffix(".ipa") {
+                args = [jbctl, "update", "tipa", dest]
+            } else if lower == "basebin.tar" || lower.hasSuffix(".tar") {
+                args = [jbctl, "update", "basebin", dest]
+            } else if lower.hasSuffix(".deb") {
+                // fallback to dpkg for debs
+                args = ["/usr/bin/dpkg", "-i", dest]
+            } else {
+                let msg = "Unknown resource type: \(resourceName)"
+                logmsg(msg)
+                completion?(false, msg)
+                return
+            }
+
+            var cArgs = args.map { strdup($0) }
+            cArgs.append(nil)
+            defer { cArgs.forEach { if let ptr = $0 { free(ptr) } } }
+
+            let result = cArgs.withUnsafeMutableBufferPointer { argv in
+                posix_spawn(&pid, args[0], nil, nil, argv.baseAddress, environ)
+            }
+
+            if result == 0 {
+                let msg = "Launched installer \(args.joined(separator: " ")) (pid \(pid))."
+                logmsg(msg)
+                completion?(true, msg)
+            } else {
+                let msg = String(format: "Installer launch failed: posix_spawn returned %d.", result)
+                logmsg(msg)
+                completion?(false, msg)
+            }
+            return
+        }
+
+        // No jbctl: if resource is .deb try dpkg, otherwise instruct user
+        if resourceName.lowercased().hasSuffix(".deb") {
+            var pid: pid_t = 0
+            let args = ["/usr/bin/dpkg", "-i", dest]
+            var cArgs = args.map { strdup($0) }
+            cArgs.append(nil)
+            defer { cArgs.forEach { if let ptr = $0 { free(ptr) } } }
+
+            let result = cArgs.withUnsafeMutableBufferPointer { argv in
+                posix_spawn(&pid, args[0], nil, nil, argv.baseAddress, environ)
+            }
+            if result == 0 {
+                let msg = "Launched dpkg install for \(dest) (pid \(pid))."
+                logmsg(msg)
+                completion?(true, msg)
+            } else {
+                let msg = String(format: "dpkg launch failed: posix_spawn returned %d.", result)
+                logmsg(msg)
+                completion?(false, msg)
+            }
+            return
+        }
+
+        let msg = "No suitable installer found on device. Copied resource to \(dest) — install it manually or ensure jbctl/TrollStore exists."
+        logmsg(msg)
+        completion?(false, msg)
     }
 
     func launchFridaServer(completion: ((Bool, String) -> Void)? = nil) {
