@@ -60,6 +60,17 @@ else
   echo "Warning: var/jb not found in app bundle. Helpers will not be detected at runtime."
 fi
 
+  # Also include Dopamine resources if present in the repo so the app can access them at runtime
+  DOP_RES_SRC="$PWD/Dopamine/Application/Dopamine/Resources"
+  if [ -d "$DOP_RES_SRC" ]; then
+    echo "Copying Dopamine resources into app bundle..."
+    mkdir -p "$PWD/build/Payload/lara.app/Dopamine/Application/Dopamine/Resources"
+    ditto "$DOP_RES_SRC" "$PWD/build/Payload/lara.app/Dopamine/Application/Dopamine/Resources" || true
+    echo "Dopamine resources copied."
+  else
+    echo "No Dopamine resources found at $DOP_RES_SRC"
+  fi
+
 if ! command -v ldid >/dev/null 2>&1; then
   echo "ERROR: ldid not installed. Install with: brew install ldid" >&2
   exit 1

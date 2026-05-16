@@ -186,22 +186,25 @@ struct ToolsView: View {
 
             Section(header: Text("Bootstrap")) {
                 Button("Install Dopamine basebin") {
+                    status = "Starting basebin install..."
                     mgr.installBootstrapFromDopamine(resourceName: "basebin.tar") { ok, message in
-                        // show alert
+                        status = message
                     }
                 }
                 .disabled(!mgr.dsready)
 
                 Button("Install Dopamine TIPA via TrollStore") {
+                    status = "Starting TIPA install via TrollStore..."
                     mgr.installBootstrapFromDopamine(resourceName: "Dopamine.tipa") { ok, message in
-                        // show alert
+                        status = message
                     }
                 }
                 .disabled(!mgr.dsready)
 
                 Button("Install Sileo (from Dopamine resources)") {
+                    status = "Starting Sileo install..."
                     mgr.installBootstrapFromDopamine(resourceName: "sileo.deb") { ok, message in
-                        // show alert
+                        status = message
                     }
                 }
                 .disabled(!mgr.dsready)
@@ -408,7 +411,7 @@ struct ToolsView: View {
             }
         }
         .navigationTitle("Tools")
-        .alert("Status", isPresented: .constant(status != nil)) {
+        .alert("Status", isPresented: Binding(get: { status != nil }, set: { if !$0 { status = nil } })) {
                 Button("OK") { status = nil }
             } message: {
                 Text(status ?? "")
